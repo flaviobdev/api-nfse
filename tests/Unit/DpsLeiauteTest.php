@@ -48,6 +48,50 @@ class DpsLeiauteTest extends TestCase
         $this->assertNotContains('finNFSe', $this->filhosDoInfDps($xml));
     }
 
+    public function test_cbs_usa_o_enquadramento_da_dps_e_adiciona_o_regime_do_simples_em_2027(): void
+    {
+        $dps = str_replace('2026-11-26', '2027-01-01', self::XML_REJEITADO);
+        $xml = (new DpsLeiaute)->nt009($dps, [
+            'indicador_operacao' => '100301',
+            'cst' => '000',
+            'classificacao' => '000001',
+            'consumo_pessoal' => '0',
+        ], '2');
+
+        $xpath = $this->xpath($xml);
+        $dps = '/n:DPS/n:infDPS';
+        $this->assertSame('IBSCBS', array_slice($this->filhosDoInfDps($xml), -1)[0]);
+        $this->assertSame('0', $xpath->evaluate("string($dps/n:IBSCBS/n:indFinal)"));
+        $this->assertSame('100301', $xpath->evaluate("string($dps/n:IBSCBS/n:cIndOp)"));
+        $tributos = "$dps/n:IBSCBS/n:valores/n:trib";
+        $this->assertSame('000', $xpath->evaluate("string($tributos/n:CST)"));
+        $this->assertSame('000001', $xpath->evaluate("string($tributos/n:cClassTrib)"));
+        $this->assertSame('gIBSCBS', $xpath->evaluate("local-name($tributos/*[last()])"));
+        $this->assertSame('2', $xpath->evaluate("string($dps/n:prest/n:regTrib/n:regApIBSCBSSN)"));
+        $this->assertSame(0.0, $xpath->evaluate("count($dps//n:pCBS)"));
+    }
+
+    public function test_classificacao_imune_informa_cst_sem_detalhamento(): void
+    {
+        $xml = (new DpsLeiaute)->nt009(self::XML_REJEITADO, [
+            'indicador_operacao' => '100301',
+            'cst' => '410',
+            'classificacao' => '410001',
+            'consumo_pessoal' => '1',
+        ]);
+        $xpath = $this->xpath($xml);
+        $this->assertSame('410001', $xpath->evaluate('string(//n:IBSCBS/n:valores/n:trib/n:cClassTrib)'));
+        $this->assertSame(0.0, $xpath->evaluate('count(//n:gIBSCBS | //n:regApIBSCBSSN)'));
+    }
+
+    public function test_competencia_de_2027_exige_enquadramento(): void
+    {
+        $dps = str_replace('2026-11-26', '2027-01-01', self::XML_REJEITADO);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('enquadramento de IBS e CBS');
+        (new DpsLeiaute)->nt009($dps);
+    }
+
     private function filhosDoInfDps(string $xml): array
     {
         $nomes = [];

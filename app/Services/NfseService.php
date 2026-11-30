@@ -98,6 +98,9 @@ class NfseService
         try {
             $context = $this->criarContexto($empresa);
             $emissor = new EmissorDps($context, (bool) config('services.nfse.leiaute_nt009_producao'));
+            $emissao = new \DateTimeImmutable('now', new \DateTimeZone('America/Sao_Paulo'));
+            $ibscbs = $servico['ibscbs'] ?? null;
+            $regimeIbsCbsSn = $empresa['regime_ibscbs_sn'] ?? null;
 
             $cnpjPrestador = preg_replace('/\D+/', '', (string) $empresa['cnpj']);
             $codigoMunicipioEmpresa = preg_replace('/\D+/', '', (string) $empresa['codigo_municipio']);
@@ -187,11 +190,11 @@ class NfseService
                 infDps: new InfDpsData(
                     id: $idDps,
                     tipoAmbiente: $context->ambiente,
-                    dataEmissao: (new \DateTime('now', new \DateTimeZone('America/Sao_Paulo')))->format('c'),
+                    dataEmissao: $emissao->format('c'),
                     versaoAplicativo: 'ConsolidaERP-1.0',
                     serie: $serieDps,
                     numeroDps: $numeroDps,
-                    dataCompetencia: (new \DateTime('now', new \DateTimeZone('America/Sao_Paulo')))->format('Y-m-d'),
+                    dataCompetencia: $emissao->format('Y-m-d'),
                     tipoEmitente: EmitenteDPS::Prestador,
                     codigoLocalEmissao: $codigoMunicipioEmpresa,
                     prestador: $prestador,
@@ -201,9 +204,9 @@ class NfseService
                 ),
             );
 
-            $xmlDebug = $emissor->montarXml($dps);
+            $xmlDebug = $emissor->montarXml($dps, $ibscbs, $regimeIbsCbsSn);
 
-            $nfseData = $emissor->emitir($dps);
+            $nfseData = $emissor->emitir($dps, $ibscbs, $regimeIbsCbsSn);
 
             $chaveAcesso = $nfseData->infNfse->id ?? null;
             if ($chaveAcesso) {
