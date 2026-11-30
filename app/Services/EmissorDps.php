@@ -26,19 +26,26 @@ class EmissorDps
         $this->sefinClient = $sefinClient ?? new SefinClient($context);
     }
 
-    public function montarXml(DpsData $dps): string
+    public function montarXml(DpsData $dps, ?array $ibscbs = null, ?string $regimeIbsCbsSn = null): string
     {
         $xml = (new DpsXmlBuilder)->build($dps);
 
         $leiaute = new DpsLeiaute;
 
-        return $this->usaLeiauteNt009() ? $leiaute->nt009($xml) : $leiaute->vigente($xml);
+        if ($dps->infDps->dataCompetencia >= DpsLeiaute::INICIO_CBS || $this->usaLeiauteNt009()) {
+            return $leiaute->nt009($xml, $ibscbs, $regimeIbsCbsSn);
+        }
+
+        if ($ibscbs !== null) {
+            throw new \InvalidArgumentException('Ative o leiaute NT 009 para enviar IBS e CBS neste ambiente.');
+        }
+        return $leiaute->vigente($xml);
     }
 
-    public function emitir(DpsData $dps): NfseData
+    public function emitir(DpsData $dps, ?array $ibscbs = null, ?string $regimeIbsCbsSn = null): NfseData
     {
         $certificado = new Certificate($this->context->certificatePath, $this->context->certificatePassword);
-        $xmlAssinado = (new XmlSigner($certificado))->sign($this->montarXml($dps), 'infDPS');
+        $xmlAssinado = (new XmlSigner($certificado))->sign($this->montarXml($dps, $ibscbs, $regimeIbsCbsSn), 'infDPS');
 
         $resposta = $this->sefinClient->emitirNfse(base64_encode(gzencode($xmlAssinado)));
 
