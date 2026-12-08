@@ -48,6 +48,20 @@ class DpsLeiauteTest extends TestCase
         $this->assertNotContains('finNFSe', $this->filhosDoInfDps($xml));
     }
 
+    public function test_nt009_envia_dps_na_versao_102(): void
+    {
+        $xml = (new DpsLeiaute)->nt009(self::XML_REJEITADO);
+
+        $this->assertSame('1.02', $this->xpath($xml)->query('/n:DPS')->item(0)->getAttribute('versao'));
+    }
+
+    public function test_leiaute_vigente_mantem_dps_na_versao_101(): void
+    {
+        $xml = (new DpsLeiaute)->vigente(self::XML_REJEITADO);
+
+        $this->assertSame('1.01', $this->xpath($xml)->query('/n:DPS')->item(0)->getAttribute('versao'));
+    }
+
     private function filhosDoInfDps(string $xml): array
     {
         $nomes = [];

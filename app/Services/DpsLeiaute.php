@@ -11,6 +11,7 @@ class DpsLeiaute
     private const NAMESPACE_NFSE = 'http://www.sped.fazenda.gov.br/nfse';
     private const FINALIDADE_REGULAR = '0';
     private const DESTINATARIO_E_TOMADOR = '0';
+    private const VERSAO_NT009 = '1.02';
     private const ORDEM_APOS_TPEMIT_VIGENTE = ['cMotivoEmisTI', 'chNFSeRej', 'cLocEmi'];
     private const ORDEM_APOS_TPEMIT_NT009 = ['cMotivoEmisTI', 'finNFSe', 'chNFSeRej', 'cLocEmi'];
 
@@ -28,6 +29,8 @@ class DpsLeiaute
     public function nt009(string $xml): string
     {
         [$dom, $xpath, $infDps] = $this->carregar($xml);
+
+        $dom->documentElement->setAttribute('versao', self::VERSAO_NT009);
 
         if ($infDps !== null) {
             if ($this->filho($xpath, $infDps, 'finNFSe') === null) {

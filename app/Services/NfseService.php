@@ -182,16 +182,18 @@ class NfseService
                 tributacao: new TributacaoData(...$tributacaoParams),
             );
 
+            $emissao = DataEmissaoDps::agora();
+
             $dps = new DpsData(
                 versao: '1.01',
                 infDps: new InfDpsData(
                     id: $idDps,
                     tipoAmbiente: $context->ambiente,
-                    dataEmissao: (new \DateTime('now', new \DateTimeZone('America/Sao_Paulo')))->format('c'),
+                    dataEmissao: $emissao->format('c'),
                     versaoAplicativo: 'ConsolidaERP-1.0',
                     serie: $serieDps,
                     numeroDps: $numeroDps,
-                    dataCompetencia: (new \DateTime('now', new \DateTimeZone('America/Sao_Paulo')))->format('Y-m-d'),
+                    dataCompetencia: $emissao->format('Y-m-d'),
                     tipoEmitente: EmitenteDPS::Prestador,
                     codigoLocalEmissao: $codigoMunicipioEmpresa,
                     prestador: $prestador,
