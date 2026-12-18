@@ -20,6 +20,14 @@ class DanfseRendererTest extends TestCase
         return file_get_contents(__DIR__ . '/../Fixtures/nfse-pf.xml');
     }
 
+    public function test_danfse_preserva_as_letras_do_cnpj_e_da_chave(): void
+    {
+        $xml = str_replace('12345678000199', '00000000E08G12', $this->xmlCnpj());
+        $dados = (new DanfseRenderer)->dados($xml);
+        $this->assertSame('00.000.000/E08G-12', $dados['prestador']['documento']);
+        $this->assertStringContainsString('00000000E08G12', $dados['chave']);
+    }
+
     public function test_extrai_os_dados_da_nfse_com_prestador_pessoa_juridica(): void
     {
         $dados = (new DanfseRenderer)->dados($this->xmlCnpj());

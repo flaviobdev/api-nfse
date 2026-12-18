@@ -16,15 +16,18 @@ use Nfse\Xml\NfseXmlParser;
 
 class EmissorDps
 {
-    private SefinNacionalInterface $sefinClient;
+    private ?string $autorizado = null;
+
+    public function xmlAutorizado(): ?string
+    {
+        return $this->autorizado;
+    }
 
     public function __construct(
         private NfseContext $context,
         private bool $leiauteNt009EmProducao = false,
-        ?SefinNacionalInterface $sefinClient = null,
-    ) {
-        $this->sefinClient = $sefinClient ?? new SefinClient($context);
-    }
+        private ?SefinNacionalInterface $sefinClient = null,
+    ) {}
 
     public function montarXml(DpsData $dps, ?array $ibscbs = null, ?string $regimeIbsCbsSn = null): string
     {
@@ -32,7 +35,7 @@ class EmissorDps
 
         $leiaute = new DpsLeiaute;
 
-        if ($dps->infDps->dataCompetencia >= DpsLeiaute::INICIO_CBS || $this->usaLeiauteNt009()) {
+        if ($this->usaLeiauteNt009($dps)) {
             return $leiaute->nt009($xml, $ibscbs, $regimeIbsCbsSn);
         }
 
@@ -47,7 +50,10 @@ class EmissorDps
         $certificado = new Certificate($this->context->certificatePath, $this->context->certificatePassword);
         $xmlAssinado = (new XmlSigner($certificado))->sign($this->montarXml($dps, $ibscbs, $regimeIbsCbsSn), 'infDPS');
 
-        $resposta = $this->sefinClient->emitirNfse(base64_encode(gzencode($xmlAssinado)));
+        $this->autorizado = null;
+        $client = $this->sefinClient ?? ($this->usaLeiauteNt009($dps)
+            ? new SefinNt009($this->context) : new SefinClient($this->context));
+        $resposta = $client->emitirNfse(base64_encode(gzencode($xmlAssinado)));
 
         if (!empty($resposta->erros)) {
             throw NfseApiException::responseError('Erro na emissão: ' . json_encode($resposta->erros));
@@ -57,11 +63,20 @@ class EmissorDps
             throw NfseApiException::responseError('Resposta sem XML da NFS-e.');
         }
 
-        return (new NfseXmlParser)->parse(gzdecode(base64_decode($resposta->nfseXmlGZipB64)));
+        $gzip = base64_decode($resposta->nfseXmlGZipB64, true);
+        $xml = $gzip === false ? false : @gzdecode($gzip);
+        if (!$xml) {
+            throw NfseApiException::responseError('XML de autorização inválido. Consulte a DPS antes de reenviar.');
+        }
+        $nota = (new NfseXmlParser)->parse($xml);
+        $this->autorizado = $xml;
+        return $nota;
     }
 
-    private function usaLeiauteNt009(): bool
+    private function usaLeiauteNt009(DpsData $dps): bool
     {
-        return $this->context->ambiente === TipoAmbiente::Homologacao || $this->leiauteNt009EmProducao;
+        return $dps->infDps->dataCompetencia >= DpsLeiaute::INICIO_CBS
+            || $this->context->ambiente === TipoAmbiente::Homologacao
+            || $this->leiauteNt009EmProducao;
     }
 }
