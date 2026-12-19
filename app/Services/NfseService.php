@@ -27,7 +27,6 @@ use Nfse\Dto\Nfse\CodigoServicoData;
 use Nfse\Dto\Nfse\ValoresData;
 use Nfse\Dto\Nfse\ValorServicoPrestadoData;
 use Nfse\Dto\Nfse\TributacaoData;
-use Nfse\Support\IdGenerator;
 
 class NfseService
 {
@@ -49,7 +48,8 @@ class NfseService
     protected function carregarCertificado(array $empresa): string
     {
         $hash = substr(md5($empresa['cert_base64']), 0, 8);
-        $path = storage_path("certs/{$empresa['cnpj']}_{$hash}.pfx");
+        $cnpj = DocumentoNfse::normalizar($empresa['cnpj']);
+        $path = storage_path("certs/{$cnpj}_{$hash}.pfx");
 
         if (!file_exists(dirname($path))) {
             mkdir(dirname($path), 0755, true);
@@ -98,11 +98,14 @@ class NfseService
         try {
             $context = $this->criarContexto($empresa);
             $emissor = new EmissorDps($context, (bool) config('services.nfse.leiaute_nt009_producao'));
+            $emissao = new \DateTimeImmutable('now', new \DateTimeZone('America/Sao_Paulo'));
+            $ibscbs = $servico['ibscbs'] ?? null;
+            $regimeIbsCbsSn = $empresa['regime_ibscbs_sn'] ?? null;
 
-            $cnpjPrestador = preg_replace('/\D+/', '', (string) $empresa['cnpj']);
+            $cnpjPrestador = DocumentoNfse::normalizar((string) $empresa['cnpj']);
             $codigoMunicipioEmpresa = preg_replace('/\D+/', '', (string) $empresa['codigo_municipio']);
 
-            $idDps = IdGenerator::generateDpsId($cnpjPrestador, $codigoMunicipioEmpresa, $serieDps, $numeroDps);
+            $idDps = DocumentoNfse::idDps($cnpjPrestador, $codigoMunicipioEmpresa, $serieDps, $numeroDps);
 
             // regApTribSN é obrigatório quando opSimpNac=3 (ME/EPP optante do Simples Nacional).
             $regimeTributarioParams = [
@@ -120,7 +123,7 @@ class NfseService
             );
 
             $issRetido = !empty($servico['iss_retido']);
-            $documentoTomador = preg_replace('/\D+/', '', (string) $tomador['documento']);
+            $documentoTomador = DocumentoNfse::normalizar((string) $tomador['documento'], true);
 
             $enderecoTomador = null;
             if ($issRetido) {
@@ -203,13 +206,13 @@ class NfseService
                 ),
             );
 
-            $xmlDebug = $emissor->montarXml($dps);
+            $xmlDebug = $emissor->montarXml($dps, $ibscbs, $regimeIbsCbsSn);
 
-            $nfseData = $emissor->emitir($dps);
+            $nfseData = $emissor->emitir($dps, $ibscbs, $regimeIbsCbsSn);
 
             $chaveAcesso = $nfseData->infNfse->id ?? null;
             if ($chaveAcesso) {
-                $chaveAcesso = preg_replace('/\D/', '', $chaveAcesso);
+                $chaveAcesso = DocumentoNfse::chave($chaveAcesso);
             }
 
             return [
@@ -218,10 +221,7 @@ class NfseService
                     'idDps' => $idDps,
                     'chaveAcesso' => $chaveAcesso,
                     'numeroNfse' => $nfseData->infNfse->numeroNfse ?? null,
-                    // A NfseData retornada por ContribuinteService::emitir() não vem com o
-                    // XML bruto preenchido, então buscamos ele de novo via consulta (mesmo
-                    // caminho já usado e testado pelo recebimento).
-                    'nfseXml' => $chaveAcesso ? $this->xml($empresa, $chaveAcesso) : null,
+                    'nfseXml' => $emissor->xmlAutorizado(),
                 ],
             ];
         } catch (Exception $e) {
@@ -256,7 +256,7 @@ class NfseService
                 $origemCursor = $cursorCache > 0 ? 'cache' : 'request';
             }
 
-            $cnpjConsulta = preg_replace('/\D+/', '', $empresa['cnpj'] ?? '');
+            $cnpjConsulta = DocumentoNfse::normalizar($empresa['cnpj'] ?? '');
             $paginasLidas = 0;
             $ultimoNsuProcessado = $cursorAtual;
             $maiorNsu = null;
@@ -371,7 +371,7 @@ class NfseService
     private function obterChaveCursor(array $empresa): string
     {
         $ambiente = $empresa['ambiente'] ?? 'prod';
-        $cnpj = preg_replace('/\D+/', '', $empresa['cnpj'] ?? '');
+        $cnpj = DocumentoNfse::normalizar($empresa['cnpj'] ?? '');
 
         return "nfse:listar:cursor:{$ambiente}:{$cnpj}";
     }
@@ -505,12 +505,12 @@ class NfseService
             $codigoOriginal = preg_replace('/\D+/', '', (string) $codigoEvento);
             $codigoEvento = $this->normalizarCodigoEventoManifestacao($codigoOriginal);
 
-            $chave = preg_replace('/\D+/', '', $chave);
-            if (strlen($chave) !== 50) {
+            $chave = DocumentoNfse::chave($chave);
+            if (!preg_match('/^[A-Z0-9]{50}$/D', $chave)) {
                 throw new Exception('Chave NFSe invalida para manifestacao.');
             }
 
-            $cnpjAutor = preg_replace('/\D+/', '', (string) ($empresa['cnpj'] ?? ''));
+            $cnpjAutor = DocumentoNfse::normalizar((string) ($empresa['cnpj'] ?? ''));
             if (strlen($cnpjAutor) !== 14) {
                 throw new Exception('CNPJ do autor invalido para manifestacao.');
             }

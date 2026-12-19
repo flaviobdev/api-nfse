@@ -85,7 +85,7 @@ class DanfseRenderer
         $valDps = $dps->valores ?? null;
         $trib = $valDps->trib ?? null;
 
-        $chave = preg_replace('/\D+/', '', (string) ($inf['Id'] ?? ''));
+        $chave = DocumentoNfse::chave((string) ($inf['Id'] ?? ''));
         $localEmissao = $this->t($inf, 'xLocEmi');
 
         // O XML só traz o código IBGE nos endereços; os nomes vêm nos campos de
@@ -231,10 +231,10 @@ class DanfseRenderer
 
     private function cpfCnpj(string $valor): string
     {
-        $digitos = preg_replace('/\D+/', '', $valor) ?? '';
+        $digitos = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $valor));
 
         if (strlen($digitos) === 14) {
-            return preg_replace('/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/', '$1.$2.$3/$4-$5', $digitos) ?? $digitos;
+            return preg_replace('/([A-Z0-9]{2})([A-Z0-9]{3})([A-Z0-9]{3})([A-Z0-9]{4})(\d{2})/', '$1.$2.$3/$4-$5', $digitos) ?? $digitos;
         }
 
         if (strlen($digitos) === 11) {
